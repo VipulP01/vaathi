@@ -22,6 +22,17 @@ import {
   RefreshCw,
 } from 'lucide-react'
 
+interface ActivityDisplayItem {
+  id: string
+  type: string
+  emoji: string
+  color: string
+  title: string
+  detail?: string
+  xp?: number
+  date: string
+}
+
 export default function Dashboard() {
   const { user, setView, refreshUser, roadmapGenerated, roadmapTopics } = useVaathiStore()
   const { xp, level, xpInLevel, xpForNext, progress } = useXPProgress()
@@ -55,6 +66,85 @@ export default function Dashboard() {
   }
   const topicEntries = Object.entries(topicProgress).slice(0, 6)
 
+  // Build combined Recent Activity feed: Labs + CTFs + Activity table + Chat history fallback
+  const activityItems: ActivityDisplayItem[] = [
+    ...user.completedLabs.map((l) => ({
+      id: l.id,
+      type: 'Lab',
+      emoji: '🧪',
+      color: '#06b6d4',
+      title: l.labTitle,
+      detail: l.difficulty ? `${l.difficulty} lab` : undefined,
+      xp: l.xpEarned,
+      date: l.completedAt,
+    })),
+    ...user.completedCTFs.map((c) => ({
+      id: c.id,
+      type: 'CTF',
+      emoji: '🏴',
+      color: '#f59e0b',
+      title: c.challengeTitle,
+      detail: c.category ? `${c.category} challenge` : undefined,
+      xp: c.pointsEarned,
+      date: c.completedAt,
+    })),
+  ]
+
+  // Add Activity table rows (chat prompts & AI responses, etc.)
+  if (user.recentActivity && user.recentActivity.length > 0) {
+    for (const a of user.recentActivity) {
+      if (a.type === 'chat_prompt') {
+        activityItems.push({
+          id: a.id,
+          type: 'Prompt',
+          emoji: '💬',
+          color: '#a855f7',
+          title: a.title || a.detail.slice(0, 80),
+          detail: a.detail,
+          date: a.createdAt,
+        })
+      } else if (a.type === 'chat_response') {
+        activityItems.push({
+          id: a.id,
+          type: 'Guru',
+          emoji: '🧠',
+          color: '#10b981',
+          title: a.title || a.detail.slice(0, 80),
+          detail: a.detail,
+          date: a.createdAt,
+        })
+      } else {
+        activityItems.push({
+          id: a.id,
+          type: a.type,
+          emoji: '⚡',
+          color: '#38bdf8',
+          title: a.title,
+          detail: a.detail,
+          date: a.createdAt,
+        })
+      }
+    }
+  } else if (user.recentMessages && user.recentMessages.length > 0) {
+    // Fallback: if Activity table is empty, show stored ChatMessage history
+    for (const m of user.recentMessages) {
+      const isUser = m.role === 'user'
+      activityItems.push({
+        id: m.id,
+        type: isUser ? 'Prompt' : 'Guru',
+        emoji: isUser ? '💬' : '🧠',
+        color: isUser ? '#a855f7' : '#10b981',
+        title: m.content.slice(0, 80),
+        detail: m.content,
+        date: m.createdAt,
+      })
+    }
+  }
+
+  const sortedActivity = activityItems
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 12)
+
   return (
     <div className="min-h-screen pt-20 pb-8 px-4">
       <div className="max-w-6xl mx-auto">
@@ -68,7 +158,7 @@ export default function Dashboard() {
             Welcome back, <span className="text-neon">{user.name}</span>!
           </h1>
           <p className="text-muted-foreground">
-            {user.streak > 1 ? `🔥 ${user.streak} day streak! Don&apos;t break the chain!` : 'Ready to hack some knowledge today?'}
+            {user.streak > 1 ? `🔥 ${user.streak} day streak! Don't break the chain!` : 'Ready to hack some knowledge today?'}
           </p>
           <div className="flex items-center gap-2 mt-1">
             <Key className="w-3 h-3 text-muted-foreground/50" />
@@ -312,8 +402,8 @@ export default function Dashboard() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3 max-h-64 overflow-y-auto">
-                    {user.completedLabs.length === 0 && user.completedCTFs.length === 0 && (
+                  <div className="space-y-3 max-h-80 overflow-y-auto">
+                    {sortedActivity.length === 0 && (
                       <div className="text-center py-8">
                         <p className="text-muted-foreground text-sm">
                           No activity yet. Start learning with Guru! 🧑‍💻
@@ -328,40 +418,37 @@ export default function Dashboard() {
                         </Button>
                       </div>
                     )}
-                    {[
-                      ...user.completedLabs.map((l) => ({
-                        type: 'Lab',
-                        title: l.labTitle,
-                        xp: l.xpEarned,
-                        date: l.completedAt,
-                        color: '#06b6d4',
-                      })),
-                      ...user.completedCTFs.map((c) => ({
-                        type: 'CTF',
-                        title: c.challengeTitle,
-                        xp: c.pointsEarned,
-                        date: c.completedAt,
-                        color: '#f59e0b',
-                      })),
-                    ]
-                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                      .slice(0, 8)
-                      .map((item, i) => (
-                        <div key={i} className="flex items-center gap-3 p-2 rounded-lg bg-white/[0.02]">
+                    {sortedActivity.map((item) => {
+                      const isChat = item.type === 'Prompt' || item.type === 'Guru'
+                      return (
+                        <div
+                          key={`${item.type}-${item.id}`}
+                          className={`flex items-start gap-3 p-2.5 rounded-lg bg-white/[0.02] ${isChat ? 'cursor-pointer hover:bg-white/[0.05] transition-colors' : ''}`}
+                          onClick={isChat ? () => setView('guru') : undefined}
+                        >
                           <div
                             className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold"
                             style={{ backgroundColor: `${item.color}15`, color: item.color }}
                           >
-                            {item.type === 'Lab' ? '🧪' : '🏴'}
+                            {item.emoji}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium truncate">{item.title}</div>
                             <div className="text-xs text-muted-foreground">
-                              {item.type} &bull; +{item.xp} XP
+                              {item.type}
+                              {typeof item.xp === 'number' && item.xp > 0 ? ` • +${item.xp} XP` : ''}
+                              {' • '}
+                              {new Date(item.date).toLocaleDateString()}
                             </div>
+                            {isChat && item.detail && (
+                              <p className="text-xs text-muted-foreground/80 mt-1 line-clamp-2 break-words">
+                                {item.detail}
+                              </p>
+                            )}
                           </div>
                         </div>
-                      ))}
+                      )
+                    })}
                   </div>
                 </CardContent>
               </Card>
