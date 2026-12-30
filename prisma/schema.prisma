@@ -4,36 +4,50 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  // Hardcoded dummy URL — prevents Turbopack from baking "undefined" at build time.
-  // When using PrismaLibSQL adapter (Turso), this URL is ignored — the adapter
-  // handles the real connection. For SQLite fallback, db.ts passes explicit datasources.
   url      = "file:./dummy.db"
 }
 
 model User {
-  id            String   @id @default(cuid())
-  name          String
-  language      String   @default("english")
-  llmProvider   String   @default("groq")
-  llmApiKey     String   @default("")
-  llmModel      String   @default("llama-3.3-70b-versatile")
-  llmBaseUrl    String   @default("")
-  tier          String   @default("egg")
-  xp            Int      @default(0)
-  level         Int      @default(1)
-  streak        Int      @default(0)
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  language     String   @default("english")
+  llmProvider  String   @default("groq")
+  llmApiKey    String   @default("")
+  llmModel     String   @default("llama-3.3-70b-versatile")
+  llmBaseUrl   String   @default("")
+  tier         String   @default("egg")
+  xp           Int      @default(0)
+  level        Int      @default(1)
+  streak       Int      @default(0)
   streakLastDate DateTime?
-  lastActive    DateTime @default(now())
-  assessmentDone Boolean  @default(false)
-  topicProgress String   @default("{}")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  chatMessages  ChatMessage[]
-  completedLabs  CompletedLab[]
-  completedCTFs  CompletedCTF[]
-  badges        UserBadge[]
-  roadmap       LearningRoadmap?
+  lastActive   DateTime @default(now())
+  assessmentDone Boolean @default(false)
+  topicProgress String  @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  chatMessages     ChatMessage[]
+  completedLabs    CompletedLab[]
+  completedCTFs    CompletedCTF[]
+  badges           UserBadge[]
+  roadmap          LearningRoadmap?
   pushSubscriptions PushSubscription[]
+  activities       Activity[]
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // "chat_prompt", "lab_complete", "ctf_submit", etc.
+  title     String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model PushSubscription {
@@ -57,14 +71,14 @@ model ChatMessage {
 }
 
 model CompletedLab {
-  id           String   @id @default(cuid())
-  userId       String
-  labTitle     String
-  difficulty   String   @default("")
-  xpEarned     Int      @default(0)
-  hintsUsed    Int      @default(0)
-  completedAt  DateTime @default(now())
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  userId      String
+  labTitle    String
+  difficulty  String   @default("")
+  xpEarned    Int      @default(0)
+  hintsUsed   Int      @default(0)
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model CompletedCTF {
@@ -79,42 +93,42 @@ model CompletedCTF {
 }
 
 model UserBadge {
-  id        String   @id @default(cuid())
-  userId    String
-  badgeId   String
-  name      String
-  emoji     String   @default("🏅")
-  earnedAt  DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String   @id @default(cuid())
+  userId   String
+  badgeId  String
+  name     String
+  emoji    String   @default("")
+  earnedAt DateTime @default(now())
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model LearningRoadmap {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  summary   String   @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id        String         @id @default(cuid())
+  userId    String         @unique
+  summary   String         @default("")
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
   topics    RoadmapTopic[]
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model RoadmapTopic {
-  id          String   @id @default(cuid())
-  roadmapId   String
-  title       String
-  description String
-  domain      String   @default("general")
-  difficulty  String   @default("beginner")
-  priority    Int      @default(0)
-  status        String   @default("locked") // locked, available, in_progress, completed
-  explanation   String   @default("")
-  exercise      String   @default("")
-  quizJson      String   @default("[]")
-  xpReward      Int      @default(50)
-  reviewCount   Int      @default(0)
-  reviewInterval Int     @default(1)
-  easeFactor    Float    @default(2.5)
+  id             String          @id @default(cuid())
+  roadmapId      String
+  title          String
+  description    String
+  domain         String          @default("general")
+  difficulty     String          @default("beginner")
+  priority       Int             @default(0)
+  status         String          @default("locked")
+  explanation    String          @default("")
+  exercise       String          @default("")
+  quizJson       String          @default("[]")
+  xpReward       Int             @default(50)
+  reviewCount    Int             @default(0)
+  reviewInterval Int             @default(1)
+  easeFactor     Float           @default(2.5)
   lastReviewedAt DateTime?
-  nextReviewAt  DateTime?
-  roadmap       LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  nextReviewAt   DateTime?
+  roadmap        LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
 }
