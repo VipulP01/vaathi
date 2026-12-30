@@ -106,24 +106,46 @@ export async function POST(request: NextRequest) {
       })),
     ]
 
-    // Save user message to DB
+    // Save user message to DB + Activity feed
     const lastUserMsg = messages.filter((m: { role: string }) => m.role === 'user').pop()
     if (lastUserMsg) {
-      await db.chatMessage.create({
-        data: {
-          userId,
-          role: 'user',
-          content: lastUserMsg.content,
-          language: user.language,
-        },
-      })
+      try {
+        await db.chatMessage.create({
+          data: {
+            userId,
+            role: 'user',
+            content: lastUserMsg.content,
+            language: user.language,
+          },
+        })
+      } catch (e) {
+        console.error('Failed to save user chatMessage:', e)
+      }
+
+      // Log prompt in Activity table for Recent Activity UI
+      try {
+        await db.activity.create({
+          data: {
+            userId,
+            type: 'chat_prompt',
+            title: lastUserMsg.content.slice(0, 80),
+            detail: lastUserMsg.content,
+          },
+        })
+      } catch (e) {
+        console.error('Failed to save chat_prompt activity:', e)
+      }
     }
 
     // Update last active
-    await db.user.update({
-      where: { id: userId },
-      data: { lastActive: new Date() },
-    })
+    try {
+      await db.user.update({
+        where: { id: userId },
+        data: { lastActive: new Date() },
+      })
+    } catch (e) {
+      console.error('Failed to update lastActive:', e)
+    }
 
     // Stream from the LLM provider
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -211,7 +233,7 @@ export async function POST(request: NextRequest) {
         } finally {
           reader.releaseLock()
 
-          // Save AI response to DB
+          // Save AI response to DB + Activity feed
           if (fullContent) {
             try {
               await db.chatMessage.create({
@@ -224,6 +246,19 @@ export async function POST(request: NextRequest) {
               })
             } catch (e) {
               console.error('Failed to save guru message:', e)
+            }
+
+            try {
+              await db.activity.create({
+                data: {
+                  userId,
+                  type: 'chat_response',
+                  title: fullContent.slice(0, 80),
+                  detail: fullContent,
+                },
+              })
+            } catch (e) {
+              console.error('Failed to save chat_response activity:', e)
             }
           }
 
